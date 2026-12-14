@@ -42,6 +42,19 @@ jobs:
           test -s site/waterdata/monthly.csv
           test -s site/waterdata/quality.json
           test -s site/waterdata/index.html
+      - name: Build PDOK geographic viewer
+        id: geography
+        if: steps.waterdata.outcome == 'success'
+        continue-on-error: true
+        run: |
+          python waterdata/pdok_map.py site/waterdata
+          test -s site/waterdata/map.html
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('site/waterdata/index.html')
+          s=p.read_text(encoding='utf-8')
+          p.write_text(s.replace('<main>', '<main><section><a href="map.html">Geografische viewer — RWZI-locaties (PDOK/RWS)</a></section>',1),encoding='utf-8')
+          PY
       - name: Link independent waterdata project after successful ingestion
         if: steps.waterdata.outcome == 'success'
         run: |
