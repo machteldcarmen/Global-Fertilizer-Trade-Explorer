@@ -3,7 +3,7 @@ name: Deploy portfolio to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['portfolio-site.zip', '.github/workflows/pages.yml', 'prepare_network_views.py']
+    paths: ['portfolio-site.zip', '.github/workflows/pages.yml', 'prepare_network_views.py', 'waterdata/**']
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,32 @@ jobs:
           python prepare_network_views.py site
           test -f site/network/baseline.html
           test -f site/network/postshock.html
+      - name: Test wastewater ETL
+        run: python waterdata/wastewater.py --self-test
+      - name: Build public RIVM wastewater explorer
+        id: waterdata
+        continue-on-error: true
+        run: |
+          python waterdata/wastewater.py --out site/waterdata
+          test -s site/waterdata/monthly.csv
+          test -s site/waterdata/quality.json
+          test -s site/waterdata/index.html
+      - name: Link independent waterdata project after successful ingestion
+        if: steps.waterdata.outcome == 'success'
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('site/index.html')
+          s=p.read_text(encoding='utf-8')
+          link='<aside style="max-width:1180px;margin:18px auto;padding:18px;background:#e8f1f3;border-radius:8px"><strong>Independent learning project</strong> · <a href="waterdata/">Wastewater &amp; Public Health Explorer — RIVM data, Python &amp; SQL</a></aside>'
+          import re
+          s,n=re.subn(r'</header>',lambda _: '</header>'+link,s,count=1)
+          assert n==1
+          p.write_text(s,encoding='utf-8')
+          PY
+      - name: Remove incomplete waterdata export if ingestion failed
+        if: steps.waterdata.outcome == 'failure'
+        run: rm -rf site/waterdata
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
